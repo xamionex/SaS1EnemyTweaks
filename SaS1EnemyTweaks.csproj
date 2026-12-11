@@ -5,7 +5,7 @@
         <AssemblyName>amione.SaS1EnemyTweaks</AssemblyName>
         <Product>SaS1EnemyTweaks</Product>
         <ProductDescription>Gameplay and quality of life tweaks for Salt and Sanctuary</ProductDescription>
-        <Version>1.0.1</Version>
+        <Version>1.0.3</Version>
         <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
         <LangVersion>latest</LangVersion>
         <RestoreAdditionalProjectSources>

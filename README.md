@@ -2,6 +2,8 @@
 
 Note: AI was used for writing some of the code in this mod
 
+When SaSTogether is installed, changing a scaling or behavior setting, or starting with one already non-default, locks quick match and random invasions while it is non-default. Turning the settings back to their defaults unlocks immediately. Friends can still join, and the mod works without SaSTogether.
+
 Generic enemy scaling and behavior toggles for Salt and Sanctuary. Settings live in Mod Options
 under the Enemy Tweaks tab, or in the BepInEx config file.
 

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using BepInEx;
 using BepInEx.Configuration;
@@ -8,6 +9,7 @@ namespace SaS1EnemyTweaks;
 
 [BepInPlugin(PluginInfo.PluginGuid, PluginInfo.PluginName, PluginInfo.PluginVersion)]
 [BepInDependency("amione.SaS1ModOptions", BepInDependency.DependencyFlags.SoftDependency)]
+[BepInDependency("LeonUzumakiX.SaSTogether", BepInDependency.DependencyFlags.SoftDependency)]
 public class SaS1EnemyTweaks : BasePlugin
 {
     internal static SaS1EnemyTweaks Instance;
@@ -59,6 +61,8 @@ public class SaS1EnemyTweaks : BasePlugin
             new ConfigDescription("Used only when Enable Co-op HP Scaling is on. Total boss max HP per player. The first player is the baseline and each additional player adds this fraction. 1 means +100% per extra player, so two players have 200% total boss HP.",
                 new AcceptableValueRange<float>(0f, 10f)));
 
+        HookMatchmakingGuard(Config);
+
         var modOptionsType = Type.GetType("SaS1ModOptions.SaS1ModOptions, amione.SaS1ModOptions");
         if (modOptionsType != null)
         {
@@ -72,6 +76,30 @@ public class SaS1EnemyTweaks : BasePlugin
 
         HarmonyInstance.PatchAll();
         Log.LogInfo(PluginInfo.PluginName + " v" + PluginInfo.PluginVersion + " loaded.");
+    }
+
+    /// <summary>
+    ///     Every Enemy Tweaks entry changes the shared world, so any non-default value tells
+    ///     SaSTogether to keep random players out until the game restarts.
+    /// </summary>
+    private static void HookMatchmakingGuard(ConfigFile configFile)
+    {
+        var settings = new Dictionary<ConfigEntryBase, string>
+        {
+            { HpMultiplier, "EnemyTweaks Enemy HP Multiplier" },
+            { DamageMultiplier, "EnemyTweaks Enemy Damage Multiplier" },
+            { AffectBosses, "EnemyTweaks Affect Bosses" },
+            { EnemyLootMultiplier, "EnemyTweaks Enemy Loot Multiplier" },
+            { EnemyRunSpeedMultiplier, "EnemyTweaks Enemy Run Speed Multiplier" },
+            { EnemyPoiseMultiplier, "EnemyTweaks Enemy Poise Multiplier" },
+            { EnemyPoiseDamageMultiplier, "EnemyTweaks Enemy Poise Damage Multiplier" },
+            { EnemyHostility, "EnemyTweaks Enemy Hostility" },
+            { EnableCoopHpScaling, "EnemyTweaks Enable Co-op HP Scaling" },
+            { EnemyHpPerPlayer, "EnemyTweaks Enemy HP Per Player" },
+            { BossHpPerPlayer, "EnemyTweaks Boss HP Per Player" },
+        };
+
+        SaSTogetherBridge.Hook(configFile, PluginInfo.PluginGuid, settings);
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
