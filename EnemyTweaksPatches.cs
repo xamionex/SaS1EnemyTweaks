@@ -23,17 +23,43 @@ internal static class EnemyTweaksPatches
     private static readonly AccessTools.FieldRef<CharStatsAttackVals, Character> AttackValsChar =
         AccessTools.FieldRefAccess<CharStatsAttackVals, Character>("c");
 
+    private static readonly AccessTools.FieldRef<CharUpdateDeath, Character> DeathChar =
+        AccessTools.FieldRefAccess<CharUpdateDeath, Character>("c");
+
     private static float[] _hValBackup = [];
     private static bool _hValScaled;
 
-    private static bool IsEnemy(Character c)
+    private static MonsterDef _lootDef;
+    private static int _lootSalt;
+    private static float[] _lootRates;
+
+    internal static bool IsEnemy(Character c)
     {
-        return c is { exists: true } && c.playerIdx <= -1 && c.npcIdx <= -1;
+        if (c is not { exists: true } || c.playerIdx > -1 || c.npcIdx > -1)
+            return false;
+
+        if (c.monsterIdx < 0 || MonsterCatalog.catalog == null ||
+            c.monsterIdx >= MonsterCatalog.catalog.Length)
+            return false;
+
+        MonsterDef def = MonsterCatalog.catalog[c.monsterIdx];
+        return def != null && def.type == 1;
     }
 
-    private static bool IsRegularEnemy(Character c)
+    internal static bool IsRegularEnemy(Character c)
     {
-        return IsEnemy(c) && (SaS1EnemyTweaks.AffectBosses.Value || !c.boss);
+        return IsEnemy(c) &&
+               (SaS1EnemyTweaks.AffectBosses != null && SaS1EnemyTweaks.AffectBosses.Value ||
+                !c.boss && c.bossParentIdx <= -1);
+    }
+
+    private static bool ShouldScaleLoot(Character c)
+    {
+        if (!IsRegularEnemy(c))
+            return false;
+
+        float multiplier = SaS1EnemyTweaks.EnemyLootMultiplier.Value;
+        return multiplier >= 0f && IsScaled(multiplier);
     }
 
     private static bool IsScaled(float multiplier)
@@ -84,28 +110,88 @@ internal static class EnemyTweaksPatches
         if (players <= 1)
             return;
 
-        float perPlayer = c.boss
+        bool bossLike = c.boss || c.bossParentIdx > -1;
+        float perPlayer = bossLike
             ? SaS1EnemyTweaks.BossHpPerPlayer.Value
             : SaS1EnemyTweaks.EnemyHpPerPlayer.Value;
         float total = 1f + (players - 1) * perPlayer;
 
-        // The per-player value is the total multiplier, so remove the vanilla 1.5x co-op factor first.
-        // Saltbat returns the main player's level directly, so it never received that factor.
-        bool saltbat = MonsterCatalog.catalog[c.monsterIdx].name == "saltbat";
-        if (GameStateManager.coopPlayerIdx > -1 && !saltbat)
-            __result /= 1.5f;
-
+        // The vanilla co-op factor stays in place. The per-player value is extra HP on top of it.
         __result *= total;
     }
 
-    [HarmonyPatch(typeof(CharStats), "GetDropSuccess")]
+    [HarmonyPatch(typeof(CharUpdate), "Update", typeof(float))]
+    [HarmonyPostfix]
+    // ReSharper disable once InconsistentNaming
+    private static void CharUpdate_Update_BossCorrection(CharUpdate __instance)
+    {
+        if (SaS1EnemyTweaks.AffectBosses != null && SaS1EnemyTweaks.AffectBosses.Value)
+            return;
+
+        Character c = UpdateChar(__instance);
+        if (c == null || !c.exists || (!c.boss && c.bossParentIdx <= -1))
+            return;
+
+        // Spawn HP and poise are set before the map applies the boss flag. Correct the over-scaled
+        // values once the character becomes a boss or a boss add.
+        float maxHp = c.stats.GetMaxHP();
+        if (c.hp > maxHp + 0.01f)
+        {
+            c.hp = maxHp;
+            c.update.gHP = c.hp;
+        }
+
+        float maxPoise = c.stats.GetMaxPoise();
+        if (c.poise > maxPoise + 0.01f)
+            c.poise = maxPoise;
+    }
+
+    [HarmonyPatch(typeof(CharUpdateDeath), "TryDropOnDeath")]
     [HarmonyPrefix]
     // ReSharper disable once InconsistentNaming
-    private static void CharStats_GetDropSuccess_Prefix(ref float chance)
+    private static void TryDropOnDeath_Prefix(CharUpdateDeath __instance)
     {
+        _lootDef = null;
+
+        Character c = DeathChar(__instance);
+        if (!ShouldScaleLoot(c))
+            return;
+
+        MonsterDef def = MonsterCatalog.catalog[c.monsterIdx];
+        if (def == null || def.monsterDrop == null)
+            return;
+
         float multiplier = SaS1EnemyTweaks.EnemyLootMultiplier.Value;
-        if (multiplier >= 0f && IsScaled(multiplier))
-            chance *= multiplier;
+        _lootDef = def;
+        _lootSalt = def.salt;
+        _lootRates = new float[def.monsterDrop.Length];
+
+        for (int i = 0; i < def.monsterDrop.Length; i++)
+        {
+            _lootRates[i] = def.monsterDrop[i].dropRate;
+            def.monsterDrop[i].dropRate *= multiplier;
+        }
+
+        def.salt = (int)Math.Round(def.salt * multiplier);
+    }
+
+    [HarmonyPatch(typeof(CharUpdateDeath), "TryDropOnDeath")]
+    [HarmonyFinalizer]
+    // ReSharper disable once InconsistentNaming
+    private static void TryDropOnDeath_Finalizer()
+    {
+        if (_lootDef == null)
+            return;
+
+        _lootDef.salt = _lootSalt;
+        if (_lootRates != null)
+        {
+            for (int i = 0; i < _lootRates.Length && i < _lootDef.monsterDrop.Length; i++)
+                _lootDef.monsterDrop[i].dropRate = _lootRates[i];
+        }
+
+        _lootDef = null;
+        _lootRates = null;
     }
 
     [HarmonyPatch(typeof(CharUpdate), "GetRunSpeed")]
@@ -202,26 +288,5 @@ internal static class EnemyTweaksPatches
 
         Array.Copy(_hValBackup, HitManager.hVal, HitManager.hVal.Length);
         _hValScaled = false;
-    }
-
-    [HarmonyPatch(typeof(HitTeam), "GetSameTeam", typeof(Character), typeof(Character), typeof(bool))]
-    [HarmonyPostfix]
-    // ReSharper disable once InconsistentNaming
-    private static void HitTeam_GetSameTeam_Postfix(Character c, Character owner, ref bool __result)
-    {
-        if (!__result || SaS1EnemyTweaks.EnemyHostility == null ||
-            !SaS1EnemyTweaks.EnemyHostility.Value)
-            return;
-
-        if (c == null || owner == null || !c.exists || !owner.exists)
-            return;
-
-        if (c.playerIdx > -1 || owner.playerIdx > -1 || c.npcIdx > -1 || owner.npcIdx > -1)
-            return;
-
-        if (!SaS1EnemyTweaks.AffectBosses.Value && (c.boss || owner.boss))
-            return;
-
-        __result = false;
     }
 }

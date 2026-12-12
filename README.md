@@ -16,28 +16,38 @@ This mod is part of the Salt and Sacrifice mod port for Salt and Sanctuary. It r
 ## Settings
 
 - Enemy HP, damage, loot, run speed, poise and poise damage multipliers.
+- Enemy Hover Speed Multiplier and Enemy Hover Acceleration Multiplier: scale the maximum speed
+  and acceleration of hovering enemies. Bosses and boss adds only follow these when Affect Bosses
+  is on. 1 is vanilla.
 - Affect Bosses: extend the multipliers to bosses and boss adds.
 - Enable Co-op HP Scaling: opt in to the per-player values below.
-- Enemy HP Per Player and Boss HP Per Player: total HP per player. 1 means +100% per extra player.
-- Enemy Hostility: make regular enemies hostile to each other. Off by default.
+- Enemy HP Per Player and Boss HP Per Player: extra HP per additional player on top of the
+  vanilla co-op multiplier. The enemy default is 0.75, matching SaS2. Both values are shown as
+  percentages in Mod Options, so 0.75 displays as 75% and 1 displays as 100%.
+- Enemies Pass Through Each Other: regular enemies overlap instead of pushing each other apart.
+  Bosses and boss adds stay solid. Map collision, damage, targeting and player collision are
+  unchanged. Off by default.
 
 ## Install
 
 1. Install SaltedBepInEx and check that the game starts through `run_bepinex.sh`.
-2. Copy `amione.SaS1EnemyTweaks.dll` into `BepInEx/plugins`.
+2. Copy `amione.SaS1EnemyTweaks.dll` into `BepInEx/plugins/SaS1EnemyTweaks/`.
 3. Start the game and edit the Enemy Tweaks rows in Mods.
 
 The config file is `BepInEx/config/amione.SaS1EnemyTweaks.cfg`.
 
 ## Notes
 
-- Co-op HP scaling replaces the vanilla 1.5x multiplier instead of stacking on it.
-- Boss HP scaling applies after the boss flag is set. The first spawn can be unscaled.
-- Loot scaling changes the monster drop roll. It does not change salt or gold drops, and it stacks
-  with the player drop rate modifier.
-- Enemy classification covers every non-player, non-NPC character. That includes scripted
-  monsters and breakable objects.
-- Enemy hostility can make scripted allies, summons and boss adds behave unexpectedly.
+- Co-op HP scaling stacks on the vanilla 1.5x multiplier.
+- Hover speed and acceleration multipliers are read on every update, so config edits apply
+  without a restart.
+- Enemy pass-through only skips the character-versus-character push. It does not change map
+  collision, damage, targeting or player and NPC collision.
+- Boss and boss-add HP and poise are corrected after the map applies the boss flag.
+- Loot scaling changes the monster material drop chances and the silver amount. It stacks with
+  the player drop rate modifier.
+- Enemy classification covers real monster types only. Chests, traps, props and scripted objects
+  are not scaled.
 
 ## Build
 
